@@ -57,7 +57,7 @@ _NATS PUB sink for telemetry records._ [More...](#detailed-description)
 
 | Type | Name |
 | ---: | :--- |
-|  void | [**dp\_tlm\_sink\_close**](#function-dp_tlm_sink_close) ([**dp\_tlm\_sink\_t**](tlm__sink_8h.md#typedef-dp_tlm_sink_t) \* sink) <br>_Close the sink and destroy the publisher._  |
+|  int | [**dp\_tlm\_sink\_close**](#function-dp_tlm_sink_close) ([**dp\_tlm\_sink\_t**](tlm__sink_8h.md#typedef-dp_tlm_sink_t) \* sink) <br>_Close the sink and destroy the publisher._  |
 |  uint64\_t | [**dp\_tlm\_sink\_lost**](#function-dp_tlm_sink_lost) (const [**dp\_tlm\_sink\_t**](tlm__sink_8h.md#typedef-dp_tlm_sink_t) \* sink) <br>_Total records lost since open: drained from the ring, then refused by the stream._  |
 |  [**dp\_tlm\_sink\_t**](tlm__sink_8h.md#typedef-dp_tlm_sink_t) \* | [**dp\_tlm\_sink\_open**](#function-dp_tlm_sink_open) (const char \* endpoint) <br>_Open a telemetry sink (PUB) bound to a NATS subject._  |
 |  int | [**dp\_tlm\_sink\_pump**](#function-dp_tlm_sink_pump) ([**dp\_tlm\_sink\_t**](tlm__sink_8h.md#typedef-dp_tlm_sink_t) \* sink, [**dp\_tlm\_t**](dp__tlm__core_8h.md#typedef-dp_tlm_t) \* tlm) <br>_Drain every available record from_ `tlm` _and publish them._ |
@@ -149,14 +149,14 @@ Opaque telemetry sink (a dp\_pub\_t publisher + a sent counter).
 
 _Close the sink and destroy the publisher._ 
 ```C++
-void dp_tlm_sink_close (
+int dp_tlm_sink_close (
     dp_tlm_sink_t * sink
 ) 
 ```
 
 
 
-If the server has stopped reading, this gives up after 1 s, as [**dp\_pub\_destroy()**](group__pubsub.md#function-dp_pub_destroy) does, and does not report it: records the stream had taken and not yet sent may be lost, and [**dp\_tlm\_sink\_lost()**](tlm__sink_8h.md#function-dp_tlm_sink_lost) does not count them.
+Waits until the server has every record sent, for as long as data is moving, as [**dp\_ctx\_release()**](group__utils.md#function-dp_ctx_release) does.
 
 
 
@@ -165,6 +165,13 @@ If the server has stopped reading, this gives up after 1 s, as [**dp\_pub\_destr
 
 
 * `sink` May be NULL. 
+
+
+
+**Returns:**
+
+DP\_OK, or [**DP\_ERR\_TIMEOUT**](clib__common_8h.md#define-dp_err_timeout) or [**DP\_ERR\_INTERRUPTED**](clib__common_8h.md#define-dp_err_interrupted) when the last records may be lost: [**dp\_tlm\_sink\_lost()**](tlm__sink_8h.md#function-dp_tlm_sink_lost) does not count those. The sink is freed either way. 
+
 
 
 

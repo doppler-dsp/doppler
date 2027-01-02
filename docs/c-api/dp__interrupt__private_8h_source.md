@@ -12,6 +12,10 @@
 #ifndef DP_INTERRUPT_PRIVATE_H
 #define DP_INTERRUPT_PRIVATE_H
 
+#include "doppler/dp_interrupt_guard/dp_interrupt_guard_procglobal.h"
+
+#include <stdatomic.h>
+
 #ifdef __cplusplus
 extern "C"
 {
@@ -22,14 +26,30 @@ extern "C"
     DP_INTERRUPT_WAITING,  
     DP_INTERRUPT_SPINNING, 
     DP_INTERRUPT_SIGNALLED, 
-    DP_INTERRUPT_RAISED    
+    DP_INTERRUPT_RAISED,    
+    DP_INTERRUPT_UNWINDING 
   } dp_interrupt_ask_t;
 
   typedef int (*dp_interrupt_host_fn) (dp_interrupt_ask_t ask);
 
+  typedef struct
+  {
+    atomic_int flag;       
+    unsigned   latency_ms; 
+    dp_interrupt_host_fn host;
+  } dp_interrupt_shared_t;
+
   void dp_interrupt_set_host (dp_interrupt_host_fn fn);
 
   int dp_interrupt_raised (void);
+
+  static inline int
+  dp_interrupt_unwinding (void)
+  {
+    const dp_interrupt_shared_t *state
+        = (const dp_interrupt_shared_t *)dp_interrupt_guard_state_ptr ();
+    return state->host ? state->host (DP_INTERRUPT_UNWINDING) : 0;
+  }
 
 #ifndef _WIN32
   void dp_interrupt_ends_calls (void);

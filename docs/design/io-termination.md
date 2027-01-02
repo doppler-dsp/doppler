@@ -28,7 +28,7 @@ ______________________________________________________________________
 
 |             | the wait                                                | how it fails                                                                                                                                                                                                                     | producer-side question                                                                                             |
 | ----------- | ------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------ |
-| **network** | blocking `recv` inside the NATS client                  | keeps the caller out of the loop where the flag is read                                                                                                                                                                          | `dp_pub_flush` / `dp_stream_drain` — the client's own close is best-effort with a 500 ms cap and no failure report |
+| **network** | blocking `recv` inside the NATS client                  | keeps the caller out of the loop where the flag is read                                                                                                                                                                          | `dp_pub_flush` / `dp_stream_drain` — and the close, which waits while data moves and reports what is not confirmed |
 | **memory**  | `dp_<t>_wait()` in `native/inc/doppler/buffer/buffer.h` | **was an unbounded busy-spin** — no timeout, no flag, no producer-done, so a stopped producer left the consumer at 100% CPU with no signal able to rescue it. Fixed: it checks `closed` and the interrupt flag, and returns NULL | the `dropped` counter — an overrun is a field someone might read, not an answer anyone gets. **Still true**        |
 | **disk**    | `dp_wfm_reader_read()` returning 0                      | `0` means end-of-file *or* not-written-yet. A live capture cannot tell them apart                                                                                                                                                | the writer's close returns `int` and raises `OSError`                                                              |
 
@@ -307,8 +307,17 @@ Each transport answers "did my data land", with the same contract: a
 budget the caller chooses, and a result the caller can act on.
 
 Network and disk each have one. Memory does not: `dropped` is a counter,
-and a silent overrun is the memory-transport twin of the 500 ms cap that
-drops a backlog without telling anyone.
+and an overrun is silent.
+
+On the network the close asks the question too, so that what a program sent
+before it either arrives or is reported
+([#4324](https://github.com/doppler-dsp/doppler/issues/4324)). It has to: nats.c
+closes its socket with `SO_LINGER` at 0, and the kernel then throws away what it
+has not sent, which can be megabytes. The close has no budget to choose. It asks
+the server for an answer behind the last frame, and waits for as long as what the
+kernel and the client still hold shrinks. Once that has stood still for 1 s it
+gives up, with `DP_ERR_TIMEOUT` in C and a `RuntimeWarning` in Python. With
+nothing sent since the last answer it does not ask.
 
 ### The return codes mean one thing each
 

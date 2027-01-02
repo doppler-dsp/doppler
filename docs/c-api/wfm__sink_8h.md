@@ -59,7 +59,7 @@ _NATS PUB sink for generated IQ (Phase B)._ [More...](#detailed-description)
 | ---: | :--- |
 |  int | [**dp\_wfm\_stream\_sink\_available**](#function-dp_wfm_stream_sink_available) (void) <br>_1 if the real stream sink (libdoppler\_stream) is linked, else 0 (the pure-C core links only the weak no-op stubs). wfmgen checks this before the_ `--output nats://` _path._ |
 |  double | [**dp\_wfm\_stream\_sink\_clip\_fraction**](#function-dp_wfm_stream_sink_clip_fraction) (const [**dp\_wfm\_stream\_sink\_t**](wfm__sink_8h.md#typedef-dp_wfm_stream_sink_t) \* sink) <br>_Fraction (0..1) of integer I/Q components that saturated._  |
-|  void | [**dp\_wfm\_stream\_sink\_close**](#function-dp_wfm_stream_sink_close) ([**dp\_wfm\_stream\_sink\_t**](wfm__sink_8h.md#typedef-dp_wfm_stream_sink_t) \* sink) <br>_Close the sink and destroy the publisher._  |
+|  int | [**dp\_wfm\_stream\_sink\_close**](#function-dp_wfm_stream_sink_close) ([**dp\_wfm\_stream\_sink\_t**](wfm__sink_8h.md#typedef-dp_wfm_stream_sink_t) \* sink) <br>_Close the sink and destroy the publisher._  |
 |  [**DP\_NODISCARD**](clib__common_8h.md#define-dp_nodiscard) int | [**dp\_wfm\_stream\_sink\_drain**](#function-dp_wfm_stream_sink_drain) ([**dp\_wfm\_stream\_sink\_t**](wfm__sink_8h.md#typedef-dp_wfm_stream_sink_t) \* sink, int timeout\_ms) <br>_Let everything already sent reach the server, then stop._  |
 |  [**dp\_wfm\_stream\_sink\_t**](wfm__sink_8h.md#typedef-dp_wfm_stream_sink_t) \* | [**dp\_wfm\_stream\_sink\_open**](#function-dp_wfm_stream_sink_open) (const char \* endpoint, int sample\_type) <br>_Open a stream sink (PUB) bound to a NATS subject._  |
 |  double | [**dp\_wfm\_stream\_sink\_peak**](#function-dp_wfm_stream_sink_peak) (const [**dp\_wfm\_stream\_sink\_t**](wfm__sink_8h.md#typedef-dp_wfm_stream_sink_t) \* sink) <br>_Largest per-axis magnitude seen on an integer path._  |
@@ -209,14 +209,14 @@ The fraction; 0.0 for NULL, before any integer-path send, when tracking was neve
 
 _Close the sink and destroy the publisher._ 
 ```C++
-void dp_wfm_stream_sink_close (
+int dp_wfm_stream_sink_close (
     dp_wfm_stream_sink_t * sink
 ) 
 ```
 
 
 
-Best-effort on its own: the client flushes what is still buffered for at most 500 ms, and if the server has stopped reading, the close gives up after 1 s, as [**dp\_pub\_destroy()**](group__pubsub.md#function-dp_pub_destroy) does. This call reports neither, so a tail that did not get out in time is dropped silently. Call [**dp\_wfm\_stream\_sink\_drain()**](wfm__sink_8h.md#function-dp_wfm_stream_sink_drain) first on any run whose tail matters; close is then just the free.
+Waits until the server has everything that was sent, for as long as data is moving, as [**dp\_ctx\_release()**](group__utils.md#function-dp_ctx_release) does.
 
 
 
@@ -225,6 +225,13 @@ Best-effort on its own: the client flushes what is still buffered for at most 50
 
 
 * `sink` May be NULL. 
+
+
+
+**Returns:**
+
+DP\_OK, or [**DP\_ERR\_TIMEOUT**](clib__common_8h.md#define-dp_err_timeout) or [**DP\_ERR\_INTERRUPTED**](clib__common_8h.md#define-dp_err_interrupted) when the last blocks may be lost. The sink is freed either way. 
+
 
 
 
@@ -248,10 +255,10 @@ DP_NODISCARD int dp_wfm_stream_sink_drain (
 
 
 A send hands a block to the NATS client and returns; the client writes it in the background. So "send returned" is not "the server
-has it", and closing without asking relies on the client's own best-effort flush  capped at 500 ms, with no way to report failure, so a backlog that cannot clear in half a second is dropped silently.
+has it". The close waits for that as well, for as long as data is moving. Call this first for a time limit of your own.
 
 
-Call this before closing the sink on any run whose tail matters. After it returns the sink is finished: close it next, which is then just the free.
+After it returns the sink is finished: close it next, which is then just the free.
 
 
 
@@ -266,7 +273,7 @@ Call this before closing the sink on any run whose tail matters. After it return
 
 **Returns:**
 
-DP\_OK once drained, or the stream layer's error  DP\_ERR\_TIMEOUT if the budget ran out with the drain still in progress, in which case the sink is still safe to close. 
+DP\_OK once drained, or the stream layer's error  DP\_ERR\_TIMEOUT if the budget ran out before the server had everything: the close then waits for the rest, as long as data is moving. 
 
 
 

@@ -60,6 +60,7 @@
 * **dp\_interrupt\_ends\_calls** ([**dp\_interrupt\_private.h**](dp__interrupt__private_8h.md))
 * **dp\_interrupt\_raised** ([**dp\_interrupt\_private.h**](dp__interrupt__private_8h.md))
 * **dp\_interrupt\_set\_host** ([**dp\_interrupt\_private.h**](dp__interrupt__private_8h.md))
+* **dp\_interrupt\_unwinding** ([**dp\_interrupt\_private.h**](dp__interrupt__private_8h.md))
 * **dp\_interrupt\_pyadopt** ([**dp\_interrupt\_pyadopt.h**](dp__interrupt__pyadopt_8h.md))
 * **dp\_isotime\_days\_from\_civil\_** ([**dp\_isotime.h**](dp__isotime_8h.md))
 * **dp\_isotime\_days\_in\_month\_** ([**dp\_isotime.h**](dp__isotime_8h.md))

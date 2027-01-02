@@ -95,36 +95,6 @@ ctx_let_go (dp_pub_t *ctx, char *detail)
   (void)dp_ctx_release (ctx);
 }
 
-/* The destroy behind every close() and dealloc: the pointer is cleared
-   BEFORE the GIL is let go, so a second close on another thread finds
-   nothing to do and a new call is refused. Without the GIL, because with no
-   call running it closes the connection, which can take a second (#4122).
-   dp_pub_destroy() is each type's destroy: they are one function.
-
-   0, or -1 with an exception set. A close that gave up on its connection
-   warns; the socket is closed either way, and only a caller who turned the
-   warning into an error sees one. */
-static int
-ctx_close (dp_pub_t **slot, int *closed)
-{
-  dp_pub_t *ctx = *slot;
-  *slot         = NULL;
-  *closed       = 1;
-  if (!ctx)
-    return 0;
-  int rc;
-  Py_BEGIN_ALLOW_THREADS
-    rc = dp_pub_destroy (ctx);
-  Py_END_ALLOW_THREADS
-  if (rc != DP_ERR_TIMEOUT)
-    return 0;
-  return PyErr_WarnEx (
-      PyExc_RuntimeWarning,
-      "the server is not reading, so the connection did not close in 1 s: "
-      "what was not yet sent may be lost",
-      1);
-}
-
 /* Whether a call that waited in C was ended by a stop, with the exception
    for it set. Asked first, before what the call returned means anything.
 
@@ -146,6 +116,37 @@ raise_stopped (int rc)
   if (PyErr_CheckSignals () == 0)
     PyErr_SetString (PyExc_KeyboardInterrupt, "interrupted");
   return 1;
+}
+
+/* The destroy behind every close() and dealloc: the pointer is cleared
+   BEFORE the GIL is let go, so a second close on another thread finds
+   nothing to do and a new call is refused. Without the GIL, because with no
+   call running it waits until the server has what was sent (#4324).
+   dp_pub_destroy() is each type's destroy: they are one function.
+
+   0, or -1 with an exception set: at a stop, and when a caller has turned the
+   warning into an error. The socket is closed either way. */
+static int
+ctx_close (dp_pub_t **slot, int *closed)
+{
+  dp_pub_t *ctx = *slot;
+  *slot         = NULL;
+  *closed       = 1;
+  if (!ctx)
+    return 0;
+  int rc;
+  Py_BEGIN_ALLOW_THREADS
+    rc = dp_pub_destroy (ctx);
+  Py_END_ALLOW_THREADS
+  if (raise_stopped (rc))
+    return -1;
+  if (rc != DP_ERR_TIMEOUT)
+    return 0;
+  return PyErr_WarnEx (
+      PyExc_RuntimeWarning,
+      "closed, but the server has not confirmed everything that was sent: "
+      "the last of it may be lost",
+      1);
 }
 
 /* A constructor's failure as an exception, or 0. `pending` is what
@@ -763,13 +764,8 @@ static PyMethodDef Publisher_methods[] = {
     "it in the background, so \"the send returned\" is not \"the server\n"
     "has it\". This waits for a round trip.\n"
     "\n"
-    "You do NOT need it before close(): the NATS client flushes what is\n"
-    "buffered when the connection closes. But it does so best-effort\n"
-    "with a 500 ms cap and no way to report failure, so a backlog that\n"
-    "cannot drain in half a second is dropped silently -- and on a link\n"
-    "slower than loopback that is not a large backlog. Call this when\n"
-    "losing the tail would matter, and you get a budget you chose and an\n"
-    "answer you can act on. It is also the only way to ask the question\n"
+    "You do NOT need it before close(), which waits for the same answer.\n"
+    "Call this for a time limit of your own, or to ask the question\n"
     "without closing.\n"
     "\n"
     "With a stop already pending, from Interrupt, it still tries, for 1 s\n"

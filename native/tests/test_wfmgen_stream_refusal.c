@@ -81,10 +81,11 @@ dp_wfm_stream_sink_drain (dp_wfm_stream_sink_t *sink, int timeout_ms)
   return DP_OK;
 }
 
-void
+int
 dp_wfm_stream_sink_close (dp_wfm_stream_sink_t *sink)
 {
   (void)sink;
+  return DP_OK;
 }
 
 void

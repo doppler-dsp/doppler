@@ -27,6 +27,7 @@
 #ifdef _WIN32
 #define _CRT_RAND_S /* rand_s(), from the first <stdlib.h> on */
 #endif
+#include "doppler/dp_interrupt_private.h"
 #include "doppler/dp_thread.h"
 #include "doppler/stream/stream.h"
 #include "doppler/timing/timing_core.h"
@@ -40,8 +41,11 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
-#ifndef _WIN32
+#ifdef _WIN32
+#include <mstcpip.h> /* SIO_TCP_INFO */
+#else
 #include <poll.h>
+#include <sys/ioctl.h> /* TIOCOUTQ */
 #include <sys/socket.h>
 #include <unistd.h>
 #ifdef __APPLE__
@@ -534,10 +538,14 @@ typedef struct
   natsSubscription *sub;
   jsCtx            *js;
   natsConnection   *conn;
+  int               ask;    /* the server has to confirm what was sent      */
+  uint64_t          breaks; /* nats_owes()'s, of the first of it         */
   dp_mutex_t        mu;
-  dp_cond_t         closed; /* `done` is set                           */
-  int               done;   /* under mu: everything is closed          */
-  int               left;   /* under mu: the caller has stopped waiting */
+  dp_cond_t         turn;  /* one of the next two is set                 */
+  int               asked; /* under mu: it has, or it never will         */
+  int               done;  /* under mu: everything is closed             */
+  int               sure;  /* under mu: it has                           */
+  int               left;  /* under mu: the caller has stopped waiting   */
 } nats_closing_t;
 
 /* nats.c gives the flush in a close 500 ms (_close(), conn.c); as much again
@@ -545,9 +553,77 @@ typedef struct
 #define NATS_CLOSE_FLUSH_MS 500
 #define NATS_CLOSE_MS (NATS_CLOSE_FLUSH_MS + 500)
 
+/* How often the connection has broken and come back. */
+static uint64_t
+nats_breaks (natsConnection *conn)
+{
+  natsMutex_Lock (conn->mu);
+  const uint64_t n = conn->stats.reconnects;
+  natsMutex_Unlock (conn->mu);
+  return n;
+}
+
+/* With the connection locked: something is sent that the server has to
+   confirm. The first of it notes how often the connection has broken: a break
+   before it lost nothing of it. While it is broken nats.c keeps what is sent
+   and delivers it when it is back, so that time is not one either. */
+static void
+nats_owes (struct dp_ctx *ctx)
+{
+  const natsConnection *conn = (const natsConnection *)ctx->nats.conn;
+  /* Looked at first, for a store is a full barrier. */
+  if (atomic_load (&ctx->nats.unsure))
+    return;
+  atomic_store (&ctx->nats.breaks,
+                conn->stats.reconnects + (conn->usePending ? 1 : 0));
+  atomic_store (&ctx->nats.unsure, 1);
+}
+
+/* Whether only a flush, a drain or a close can see to what was sent: a PUB's
+   frames and a PULL's acks go out without waiting for the server. The others
+   have had its answer, or have said that there was none. */
+static int
+nats_unconfirmed (const struct dp_ctx *ctx)
+{
+  return atomic_load (&ctx->nats.unsure)
+         && (ctx->nats.role == DP_ROLE_PUB || ctx->nats.role == DP_ROLE_PULL);
+}
+
+/* Wait until the server has read everything that was sent. nats.c has the
+   kernel throw away what it still holds when the socket closes (SO_LINGER,
+   comsock.c), and that is up to some megabytes: on a link that works, the end
+   of every stream (#4324). Each question goes out behind what was sent, so one
+   answer is enough, and it is asked anew until the caller gives up. A
+   connection that broke comes back with what it had not yet written; what the
+   kernel had is lost, and nobody knows how much that was. So the answer
+   counts only if it has not broken since `breaks`. */
+static void
+nats_closing_ask (nats_closing_t *c)
+{
+  for (int left = 0; !left;)
+    {
+      const natsStatus s = nats_ping (c->conn, NATS_CLOSE_MS);
+      const int whole    = s == NATS_OK && nats_breaks (c->conn) == c->breaks;
+      dp_mutex_lock (&c->mu);
+      left = c->left
+             || (s != NATS_TIMEOUT && s != NATS_CONNECTION_DISCONNECTED);
+      if (left)
+        {
+          c->sure  = whole;
+          c->asked = 1;
+          dp_cond_signal (&c->turn);
+        }
+      dp_mutex_unlock (&c->mu);
+      if (s == NATS_CONNECTION_DISCONNECTED)
+        nats_Sleep (10); /* until nats.c has seen it, this fails at once */
+    }
+}
+
 static void
 nats_closing_run (nats_closing_t *c)
 {
+  if (c->ask)
+    nats_closing_ask (c);
   natsSubscription_Destroy (c->sub);
   jsCtx_Destroy (c->js);
   natsConnection_Destroy (c->conn);
@@ -556,7 +632,7 @@ nats_closing_run (nats_closing_t *c)
 static void
 nats_closing_free (nats_closing_t *c)
 {
-  dp_cond_destroy (&c->closed);
+  dp_cond_destroy (&c->turn);
   dp_mutex_destroy (&c->mu);
   free (c);
 }
@@ -569,52 +645,159 @@ DP_THREAD_FN (nats_closing_main, arg)
   dp_mutex_lock (&c->mu);
   c->done        = 1;
   const int left = c->left;
-  dp_cond_signal (&c->closed); /* under mu: the caller frees `c` next */
+  dp_cond_signal (&c->turn); /* under mu: the caller frees `c` next */
   dp_mutex_unlock (&c->mu);
   if (left)
     nats_closing_free (c);
   DP_THREAD_RETURN;
 }
 
-static int
-nats_close (natsSubscription *sub, jsCtx *js, natsConnection *conn,
-            unsigned limit_ms)
+/* What the kernel still has for the server: not sent, or sent and not
+   confirmed. 0 if it does not say, and then only the connection's own buffer
+   shows that data is moving. */
+static int64_t
+nats_in_kernel (natsSock fd)
 {
+#if defined(_WIN32)
+  /* Windows says what was confirmed: less of that is left each time. */
+  DWORD       version = 0, n = 0;
+  TCP_INFO_v0 t;
+  if (WSAIoctl (fd, SIO_TCP_INFO, &version, sizeof version, &t, sizeof t, &n,
+                NULL, NULL)
+      == 0)
+    return (int64_t)t.BytesInFlight - (int64_t)t.BytesOut;
+  return 0;
+#else
+  int n = 0;
+#ifdef __APPLE__
+  socklen_t len = sizeof n;
+  return getsockopt (fd, SOL_SOCKET, SO_NWRITE, &n, &len) == 0 ? n : 0;
+#else
+  return ioctl (fd, TIOCOUTQ, &n) == 0 ? n : 0;
+#endif
+#endif
+}
+
+/* What was sent and is not with the server yet. */
+typedef struct
+{
+  natsSock fd;
+  int64_t  held; /* in the connection's buffers      */
+  int64_t  left; /* there and in the kernel together */
+} nats_backlog_t;
+
+/* Look at it again: whether it has become less. More does not count, for each
+   new question adds itself. nats.c holds the connection while it waits for a
+   full socket, so the lock is only ever tried: its buffer is then as it was,
+   and what the kernel has shrinks. On a slow link that wait can outlast the
+   whole limit, for Linux ends it once a third of its buffer is free: so the
+   first look needs to know the socket already. */
+static int
+nats_backlog_shrinks (nats_backlog_t *b, natsConnection *conn)
+{
+  if (natsMutex_TryLock (conn->mu))
+    {
+      b->fd   = conn->sockCtx.fdActive ? conn->sockCtx.fd : NATS_SOCK_INVALID;
+      b->held = (conn->bw ? natsBuf_Len (conn->bw) : 0)
+                + (conn->pending ? natsBuf_Len (conn->pending) : 0);
+      natsMutex_Unlock (conn->mu);
+    }
+  const int64_t was = b->left;
+  b->left
+      = b->held + (b->fd == NATS_SOCK_INVALID ? 0 : nats_in_kernel (b->fd));
+  return b->left < was;
+}
+
+static uint64_t nats_grace (struct dp_ctx *ctx);
+
+/* Close what `ctx` has of nats.c's, and with `ask` see to it first that the
+   server has everything that was sent. That takes as long as data is moving,
+   and ends once none has for NATS_CLOSE_MS, or at a stop. The close itself has
+   NATS_CLOSE_MS. With a stop pending from the start, both have what
+   nats_grace() leaves. */
+static int
+nats_close (struct dp_ctx *ctx, int ask)
+{
+  natsConnection *conn = (natsConnection *)ctx->nats.conn;
   if (!conn)
     return DP_OK; /* a create that failed: the others come after it */
   nats_closing_t *c = (nats_closing_t *)dp_xcalloc (1, sizeof *c);
-  c->sub            = sub;
-  c->js             = js;
+  c->sub            = (natsSubscription *)ctx->nats.sub;
+  c->js             = (jsCtx *)ctx->nats.js;
   c->conn           = conn;
+  c->ask            = ask;
+  c->breaks         = atomic_load (&ctx->nats.breaks);
   dp_mutex_init (&c->mu);
-  dp_cond_init (&c->closed);
+  dp_cond_init (&c->turn);
 
   dp_thread_t t;
   if (dp_thread_create (&t, nats_closing_main, c) != 0)
     {
-      nats_closing_run (c); /* no thread to be had: close here, unbounded */
+      c->left = 1; /* no thread to be had: close here. One question only */
+      nats_closing_run (c);
+      const int sure = c->sure || !ask;
       nats_closing_free (c);
-      return DP_OK;
+      return sure ? DP_OK : DP_ERR_TIMEOUT;
     }
 
-  const uint64_t limit_ns = limit_ms * 1000000ull;
-  const uint64_t t0       = dp_mono_ns ();
+  const uint64_t limit = NATS_CLOSE_MS * 1000000ull;
+  const uint64_t slice = dp_interrupt_latency_ms () * 1000000ull;
+  const uint64_t t0    = dp_mono_ns ();
+  /* A program that ends because of Ctrl+C is stopping, with or without the
+     flag. */
+  uint64_t grace = nats_grace (ctx);
+  if (!grace && ask && dp_interrupt_unwinding ())
+    grace = t0 + limit;
+  /* A send, a flush or a drain may have waited the grace out already. */
+  const uint64_t end   = !grace                             ? UINT64_MAX
+                         : atomic_load (&ctx->nats.gave_up) ? t0 + slice
+                                                            : t0 + limit;
+  nats_backlog_t sent  = { (natsSock)ctx->nats.sock, 0, INT64_MAX };
+  uint64_t       moved = t0;
+  int            rc = DP_OK, asking = ask;
   dp_mutex_lock (&c->mu);
-  for (uint64_t waited = 0; !c->done && waited < limit_ns;
-       waited          = dp_mono_ns () - t0)
-    (void)dp_cond_wait_for (&c->closed, &c->mu,
-                            (unsigned)((limit_ns - waited + 999) / 1000));
+  while (!c->done && rc == DP_OK)
+    {
+      if (asking && c->asked)
+        {
+          asking = 0;
+          moved  = dp_mono_ns (); /* the close itself begins */
+        }
+      const uint64_t now  = dp_mono_ns ();
+      const uint64_t last = moved + limit < end ? moved + limit : end;
+      if (now >= last)
+        {
+          rc = DP_ERR_TIMEOUT;
+          break;
+        }
+      const uint64_t left = asking && slice < last - now ? slice : last - now;
+      if (dp_cond_wait_for (&c->turn, &c->mu, (unsigned)((left + 999) / 1000))
+              == 0
+          || !asking || c->asked)
+        continue;
+      /* Locked: the thread says that it has its answer before it closes. */
+      if (nats_backlog_shrinks (&sent, conn))
+        moved = dp_mono_ns ();
+      /* Unlocked, for what this asks may wait: for Python's lock, say. */
+      dp_mutex_unlock (&c->mu);
+      const int stop = !grace && dp_interrupt_poll (0);
+      dp_mutex_lock (&c->mu);
+      if (stop && !c->sure)
+        rc = DP_ERR_INTERRUPTED;
+    }
   const int done = c->done;
-  c->left        = !done; /* the thread frees `c`, if so */
+  if (c->asked && ask && !c->sure && rc == DP_OK)
+    rc = DP_ERR_TIMEOUT; /* the connection broke: who knows what arrived */
+  c->left = !done;       /* the thread frees `c`, if so */
   dp_mutex_unlock (&c->mu);
   if (!done)
     {
       (void)dp_thread_detach (t);
-      return DP_ERR_TIMEOUT;
+      return rc;
     }
   (void)dp_thread_join (t);
   nats_closing_free (c);
-  return DP_OK;
+  return rc;
 }
 
 /* What blocks inside nats.c, done on a thread of the context's own, so that
@@ -834,18 +1017,16 @@ nats_aside (struct dp_ctx *ctx, nats_job_fn fn, int ms)
 
 /* Everything the context owns, and then the context: run once, by the last
    hold to go (or by a create that failed half way, so every part is
-   NULL-safe). Nothing else can reach it by then, so no lock is held. */
+   NULL-safe). Nothing else can reach it by then, so no lock is held.
+
+   `by_aside`: the thread aside is the last to let go, and whoever closed the
+   context has gone. */
 static int
 nats_ctx_free_from (struct dp_ctx *ctx, int by_aside)
 {
   nats_aside_destroy ((nats_aside_t *)ctx->nats.aside, by_aside);
-  /* A send, a flush or a drain has already waited the limit out. */
-  const int rc
-      = nats_close ((natsSubscription *)ctx->nats.sub, (jsCtx *)ctx->nats.js,
-                    (natsConnection *)ctx->nats.conn,
-                    nats_grace (ctx) && atomic_load (&ctx->nats.gave_up)
-                        ? dp_interrupt_latency_ms ()
-                        : NATS_CLOSE_MS);
+  const int ask = !by_aside && nats_unconfirmed (ctx);
+  const int rc  = nats_close (ctx, ask);
   if (ctx->nats.inbox)
     natsInbox_Destroy ((natsInbox *)ctx->nats.inbox);
   free (ctx->nats.url);
@@ -894,8 +1075,11 @@ nats_open (struct dp_ctx *ctx, int unused)
   if (!ctx->nats.conn || nats_wire_role (ctx, ctx->nats.conn) != 0)
     return DP_ERR_INIT;
   /* Cache the server's max message size; frames above it are chunked. */
-  ctx->nats.max_payload
-      = natsConnection_GetMaxPayload ((natsConnection *)ctx->nats.conn);
+  natsConnection *conn  = (natsConnection *)ctx->nats.conn;
+  ctx->nats.max_payload = natsConnection_GetMaxPayload (conn);
+  natsMutex_Lock (conn->mu);
+  ctx->nats.sock = (intptr_t)conn->sockCtx.fd; /* a PULL's acks: no send */
+  natsMutex_Unlock (conn->mu);
   return DP_OK;
 }
 
@@ -1090,7 +1274,8 @@ nats_put (struct dp_ctx *ctx, const char *subj, const char *reply,
         {
           natsBuffer    *bw = conn->bw;
           const natsSock fd = conn->sockCtx.fd;
-          const int      room
+          ctx->nats.sock    = (intptr_t)fd;
+          const int room
               = !bw || natsBuf_Available (bw) >= need || nats_write_out (conn);
           natsStatus s = NATS_OK;
           if (room)
@@ -1103,6 +1288,8 @@ nats_put (struct dp_ctx *ctx, const char *subj, const char *reply,
                         : natsConnection_Publish (conn, subj, buf, n);
               if (s == NATS_OK && at_once)
                 (void)nats_write_out (conn);
+              if (s == NATS_OK)
+                nats_owes (ctx);
             }
           natsMutex_Unlock (conn->mu);
           if (room)
@@ -1188,17 +1375,33 @@ nats_flushed (struct dp_ctx *ctx, natsStatus s)
 {
   if (s == NATS_OK)
     return DP_OK;
+  atomic_store (&ctx->nats.unsure, 1);
   nats_note_error (ctx, s);
   if (s == NATS_DRAINING || s == NATS_CONNECTION_CLOSED)
     return DP_ERR_CLOSED;
   return s == NATS_TIMEOUT ? DP_ERR_TIMEOUT : DP_ERR_SEND;
 }
 
+/* The server's answer says that it has what reached it. What the connection
+   had taken when it broke did not, and nothing else says so: after a break the
+   answer is to an empty connection. */
 static int
 nats_flush_job (struct dp_ctx *ctx, int timeout_ms)
 {
-  return nats_flushed (
-      ctx, nats_ping ((natsConnection *)ctx->nats.conn, timeout_ms));
+  natsConnection *conn = (natsConnection *)ctx->nats.conn;
+  natsMutex_Lock (conn->mu);
+  /* Cleared before the question, for a send may come between, and locked, for
+     that send's count of the breaks is not this one's. */
+  const int      owed   = nats_unconfirmed (ctx);
+  const uint64_t breaks = atomic_load (&ctx->nats.breaks);
+  atomic_store (&ctx->nats.unsure, 0);
+  natsMutex_Unlock (conn->mu);
+  const int rc = nats_flushed (ctx, nats_ping (conn, timeout_ms));
+  if (rc != DP_OK || !owed || nats_breaks (conn) == breaks)
+    return rc;
+  nats_set_error (ctx, "the connection broke, and what was sent before that "
+                       "may be lost");
+  return DP_ERR_SEND;
 }
 
 /* What a socket takes at once when poll() says that it takes more. macOS says
@@ -1512,13 +1715,27 @@ static int
 nats_drain_job (struct dp_ctx *ctx, int timeout_ms)
 {
   natsConnection *conn = (natsConnection *)ctx->nats.conn;
+  const int64_t   by   = nats_Now () + timeout_ms;
+  /* nats.c's drain closes the connection whether the server had everything or
+     not, and has no answer for its caller. So that is asked here, first. */
+  int rc = DP_OK;
+  if (atomic_load (&ctx->nats.unsure))
+    rc = nats_flush_job (ctx, timeout_ms);
+  /* On a slow link the rest may still be on its way. nats.c's drain would
+     close under it, so that is left out: the close after this one waits for
+     it. */
+  if (rc == DP_ERR_TIMEOUT)
+    return rc;
   /* A drain waits until each subscription has been read to its end. Push has
      one that only a send reads: every acknowledgment is in by now, or its
      send has given up. */
   if (ctx->nats.role == DP_ROLE_PUSH && ctx->nats.sub)
     (void)natsSubscription_Unsubscribe ((natsSubscription *)ctx->nats.sub);
-  if (natsConnection_Drain (conn) != NATS_OK)
+  /* Its own limit, 30 s, would close on a slow link that still moves. */
+  if (natsConnection_DrainTimeout (conn, INT_MAX) != NATS_OK)
     return DP_ERR_SEND;
+  if (rc != DP_OK)
+    return rc;
 
   /* Drain returns immediately and finishes in the background. Waiting for
      CLOSED is the whole point: returning here would hand back a context
@@ -1526,13 +1743,13 @@ nats_drain_job (struct dp_ctx *ctx, int timeout_ms)
      was called to avoid. Polled rather than event-driven because the
      client offers no completion callback for it. */
   const int64_t step = 20;
-  for (int64_t waited = 0; waited < timeout_ms; waited += step)
+  while (!natsConnection_IsClosed (conn))
     {
-      if (natsConnection_IsClosed (conn))
-        return DP_OK;
+      if (nats_Now () >= by)
+        return DP_ERR_TIMEOUT;
       nats_Sleep (step);
     }
-  return natsConnection_IsClosed (conn) ? DP_OK : DP_ERR_TIMEOUT;
+  return DP_OK;
 }
 
 int
@@ -1913,6 +2130,28 @@ nats_owned_msg (char *buf, const dp_header_t *fh, dp_msg_t **out_msg,
   return DP_OK;
 }
 
+static void
+nats_owes_locked (struct dp_ctx *ctx)
+{
+  natsConnection *conn = (natsConnection *)ctx->nats.conn;
+  natsMutex_Lock (conn->mu);
+  nats_owes (ctx);
+  natsMutex_Unlock (conn->mu);
+}
+
+/* Acknowledge a work queue's message, which nothing confirms. Noted before,
+   for the connection may break right behind it, and again after it, for a
+   flush on another thread may have come between. Not in one go: nats.c takes
+   locks of its own in there. */
+static natsStatus
+nats_ack (struct dp_ctx *ctx, natsMsg *m)
+{
+  nats_owes_locked (ctx);
+  const natsStatus s = natsMsg_Ack (m, NULL);
+  nats_owes_locked (ctx);
+  return s;
+}
+
 int
 dp__nats_recv_signal (struct dp_ctx *ctx, dp_msg_t **out_msg,
                       dp_header_t *out_hdr)
@@ -1996,7 +2235,7 @@ dp__nats_recv_signal (struct dp_ctx *ctx, dp_msg_t **out_msg,
              opens onto an ending that belongs to the previous one. The other
              roles have no ack to give. */
           if (ctx->nats.role == DP_ROLE_PULL)
-            (void)natsMsg_Ack (m, NULL);
+            (void)nats_ack (ctx, m);
           natsMsg_Destroy (m);
           *out_msg = NULL;
           return DP_ERR_EOF;
@@ -2130,8 +2369,7 @@ dp__nats_msg_ack (dp_msg_t *msg)
   dp_mutex_unlock (&l->mu);
   if (rc != DP_OK)
     return rc; /* the broker redelivers it: ack before close */
-  rc = natsMsg_Ack ((natsMsg *)msg->u.nats, NULL) == NATS_OK ? DP_OK
-                                                             : DP_ERR_SEND;
+  rc = nats_ack (ctx, (natsMsg *)msg->u.nats) == NATS_OK ? DP_OK : DP_ERR_SEND;
   (void)dp__nats_ctx_release (ctx);
   return rc;
 }

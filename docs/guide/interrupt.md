@@ -67,8 +67,9 @@ that program ends `wfmgen` too.
     press again.
 
 **Closing a socket.** `close()` gives a server that has stopped reading one
-second, then warns and returns. It ends by itself, and that second is what
-delivers the last frames.
+second, then warns and returns. That second is what delivers the last frames. On
+a slow link the press [leaves it a second as
+well](streaming.md#what-close-waits-for).
 
 **A telemetry capture's disk.** A `Capture` writes its records before the call
 returns. A stop there would leave a hole in a file that promises to have none.

@@ -80,11 +80,8 @@ with Subscriber("nats://127.0.0.1:4222/iq") as sub:
     with Publisher("nats://127.0.0.1:4222/iq", CF64) as pub:
         iq = np.exp(2j * np.pi * 1e3 * np.arange(1000) / 1e6)   # complex128
         pub.send(iq, sample_rate=1e6, center_freq=2.4e9)
-        # A send returns once the client holds the frame; close() then
-        # flushes for at most 500 ms, and warns only if the server has
-        # stopped reading. drain() waits for the server and raises if the
-        # tail could not get there.
-        pub.drain()
+        # A send returns once the client holds the frame. The end of the
+        # `with` closes, and that waits until the server has it.
 
     samples, header = sub.recv(timeout_ms=1000)
     assert len(samples) == 1000
@@ -178,12 +175,37 @@ raises `RuntimeError` within about 100 ms (the interrupt latency). So does a
 `send()` that is waiting for the server, and its frame may not have arrived. An
 `ack()` runs to its own end, and every later call on the socket raises.
 
-`close()` sends what is still buffered and usually returns in milliseconds. If
-the server has stopped reading, it gives up after a second and warns with a
-`RuntimeWarning`, and what was not sent may be lost. For a `Pull`, an `ack()`
-lost that way means the server delivers the frame again, so a worker must
-expect the same frame twice. A `Publisher`'s frames are gone, so call `flush()`
-or `drain()` first when the last ones matter.
+## What close() waits for
+
+`close()` returns once the server has everything you sent, usually in
+milliseconds. On a slow link it waits for as long as data is moving. It gives up
+when nothing has moved for a second, or when the connection breaks, and warns
+with a `RuntimeWarning`.
+
+**Ctrl+C ends the program within about a second**, on a slow link too. Pressed
+during `close()`, it ends the wait. Pressed before, it leaves `close()` one second
+for what is still on its way, when that is called from the `with`, `finally` or
+`except` the press leads to, or when nothing catches the press. So close inside
+the `with` or the `except`, and one press is enough. If your program catches it,
+goes on and closes later, that `close()` is an ordinary one: press again to end
+it.
+
+**Three programs may need a second press on a slow link**, for `close()` cannot
+see the first one there, and goes on for as long as data is moving:
+
+- one that runs under `asyncio.run()`, from Python 3.11 on,
+- one whose own `SIGINT` handler calls `sys.exit()`,
+- one that closes on another thread, where a `join()` of that thread can take one
+    press more: newer Pythons wait for it again as they end.
+
+The warning means "not confirmed", not "lost": all of it may still have arrived.
+For a `Pull` it is an `ack()` that may be missing, so the server may deliver the
+frame again and a worker must expect the same frame twice. A `Publisher`'s last
+frames may be gone.
+
+**Through a tunnel such as `ssh -L`, call `drain(timeout_ms)` first**, with the
+time it may take. `close()` may not see the data move there: a tunnel takes it in
+large steps. It then gives up, with its warning, and the end is lost.
 
 <!-- docs-snippet: broker=blocks a receive and closes its socket; needs a broker on :4222 -->
 

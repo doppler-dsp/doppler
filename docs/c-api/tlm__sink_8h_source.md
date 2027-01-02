@@ -29,7 +29,7 @@ extern "C"
 
   uint64_t dp_tlm_sink_lost (const dp_tlm_sink_t *sink);
 
-  void dp_tlm_sink_close (dp_tlm_sink_t *sink);
+  int dp_tlm_sink_close (dp_tlm_sink_t *sink);
 
 #ifdef __cplusplus
 }

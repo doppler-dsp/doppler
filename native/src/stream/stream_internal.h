@@ -14,6 +14,7 @@
 #include "doppler/dp_thread.h"
 #include "doppler/stream/stream.h"
 #include <stdatomic.h>
+#include <stdint.h>
 
 /* The wire constants -- magic, version, the flag set and the chunk block --
  * are PUBLIC (stream/stream.h). They were private here while the public
@@ -147,7 +148,13 @@ struct dp_nats_state
   dp_msg_link_t *link;    /**< shared with every message this hands out    */
   atomic_int     gave_up; /**< a call waited its time out with the stop that is
                                pending: nats_grace()                       */
-  void *aside; /**< nats_aside_t *: the thread that does what blocks       */
+  atomic_int unsure;      /**< something was sent that the server has not
+                               confirmed: a close asks first              */
+  atomic_uint_least64_t breaks; /**< how often the connection had broken
+                                   when a flush last confirmed it     */
+  intptr_t sock; /**< the connection's socket at the last send, under its
+                      lock: what a close watches while nats.c has that   */
+  void *aside;   /**< nats_aside_t *: the thread that does what blocks       */
 };
 
 /** @brief A stream socket: the struct behind every dp_pub_t ... dp_rep_t. */

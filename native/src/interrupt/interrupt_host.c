@@ -52,6 +52,46 @@ python_raises (void)
   return stop;
 }
 
+/* A KeyboardInterrupt that nobody caught ends the interpreter. What closes
+   then closes with no exception left to see, so this is noted as it begins.
+   Not at a prompt, where the last one may be hours old. */
+static int unhandled;
+
+static PyObject *
+note_unhandled (PyObject *self, PyObject *args)
+{
+  (void)self;
+  (void)args;
+  PyObject *last = PySys_GetObject ("last_value"); /* borrowed, as ps1 is */
+  unhandled = last && !PySys_GetObject ("ps1")
+              && PyErr_GivenExceptionMatches (last, PyExc_KeyboardInterrupt);
+  Py_RETURN_NONE;
+}
+
+/* Whether this call comes from cleaning up after Ctrl+C: from `__exit__`, an
+   `except` or a `finally`. Python holds the exception it deals with there, and
+   one raised on top of it, by sys.exit() say, has it as its context. */
+static int
+python_unwinds (void)
+{
+  const PyGILState_STATE g = PyGILState_Ensure ();
+  PyObject              *type, *exc, *tb;
+  PyErr_GetExcInfo (&type, &exc, &tb);
+  Py_XDECREF (type);
+  Py_XDECREF (tb);
+  int yes = unhandled;
+  while (exc && PyExceptionInstance_Check (exc) && !yes)
+    {
+      yes = PyErr_GivenExceptionMatches (exc, PyExc_KeyboardInterrupt);
+      PyObject *next = PyException_GetContext (exc);
+      Py_DECREF (exc);
+      exc = next;
+    }
+  Py_XDECREF (exc);
+  PyGILState_Release (g);
+  return yes;
+}
+
 static int
 ask_python (dp_interrupt_ask_t ask)
 {
@@ -66,6 +106,8 @@ ask_python (dp_interrupt_ask_t ask)
       PyGILState_Release (g);
       return has;
     }
+  if (ask == DP_INTERRUPT_UNWINDING)
+    return python_unwinds ();
   if (ask == DP_INTERRUPT_SIGNALLED)
     {
       /* Interrupt heard the signal, and passes it on to Python's handler: on
@@ -97,6 +139,8 @@ dp_interrupt_host_install (PyObject *m)
 {
   static PyMethodDef def
       = { "_note_main_thread", note_main_thread, METH_NOARGS, NULL };
+  static PyMethodDef at_exit
+      = { "_note_unhandled", note_unhandled, METH_NOARGS, NULL };
   (void)m;
   PyObject *note = PyCFunction_New (&def, NULL);
   PyObject *r    = note ? PyObject_CallNoArgs (note) : NULL;
@@ -114,6 +158,14 @@ dp_interrupt_host_install (PyObject *m)
   Py_XDECREF (reg);
   Py_XDECREF (os);
 #endif
+  Py_XDECREF (note);
+  if (!r)
+    return -1;
+  Py_DECREF (r);
+  note             = PyCFunction_New (&at_exit, NULL);
+  PyObject *atexit = note ? PyImport_ImportModule ("atexit") : NULL;
+  r = atexit ? PyObject_CallMethod (atexit, "register", "O", note) : NULL;
+  Py_XDECREF (atexit);
   Py_XDECREF (note);
   if (!r)
     return -1;

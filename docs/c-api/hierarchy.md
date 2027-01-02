@@ -114,6 +114,7 @@ This inheritance list is sorted roughly, but not completely, alphabetically:
 * **struct** [**dp\_imdmeas\_state\_t**](structdp__imdmeas__state__t.md) _IMDMeasure state: owned window, FFT plan and one-sided power scratch._ 
 * **struct** [**dp\_interleaver\_state\_t**](structdp__interleaver__state__t.md) _A block interleaver's geometry._ 
 * **struct** [**dp\_interp\_table\_state\_t**](structdp__interp__table__state__t.md) _InterpolatedTable state._ 
+* **struct** [**dp\_interrupt\_shared\_t**](structdp__interrupt__shared__t.md) _The state one process shares: the flag, the wait slice, the host._ 
 * **struct** [**dp\_iq16\_t**](structdp__iq16__t.md) _One q15 complex sample: the element the i16 ring's view hands back._ 
 * **struct** [**dp\_lo\_state\_t**](structdp__lo__state__t.md) _LO state._ 
 * **struct** [**dp\_lock\_budget\_t**](structdp__lock__budget__t.md) _What the caller will accept. A field of 0 takes its default, so_ `{ .drop = 1e-4 }` _changes one thing._

@@ -106,9 +106,9 @@ add_test(NAME test_stream_wire COMMAND test_stream_wire)
       ${CMAKE_SOURCE_DIR}/vendor/nats.c/src)
   if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
     foreach(fn natsConnection_Publish natsConnection_PublishRequest
-               js_Publish natsConnection_FlushTimeout natsConnection_Drain
-               natsSubscription_Fetch natsSubscription_NextMsg
-               natsCondition_AbsoluteTimedWait)
+               js_Publish natsConnection_FlushTimeout
+               natsConnection_DrainTimeout natsSubscription_Fetch
+               natsSubscription_NextMsg natsCondition_AbsoluteTimedWait)
       target_link_options(test_stream_nats_close PRIVATE
           "LINKER:--wrap=${fn}")
     endforeach()

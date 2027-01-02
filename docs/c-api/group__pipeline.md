@@ -164,7 +164,7 @@ Does not wait for a receive in progress on another thread: see [**dp\_ctx\_retai
 
 **Returns:**
 
-What [**dp\_ctx\_release()**](group__utils.md#function-dp_ctx_release) returns: DP\_OK, or [**DP\_ERR\_TIMEOUT**](clib__common_8h.md#define-dp_err_timeout) when the connection could not be closed in 1 s. 
+What [**dp\_ctx\_release()**](group__utils.md#function-dp_ctx_release) returns: DP\_OK, or [**DP\_ERR\_TIMEOUT**](clib__common_8h.md#define-dp_err_timeout) when the server has not confirmed everything that was sent. 
 
 
 
@@ -314,7 +314,7 @@ Does not wait for a send in progress on another thread: see [**dp\_ctx\_retain()
 
 **Returns:**
 
-What [**dp\_ctx\_release()**](group__utils.md#function-dp_ctx_release) returns: DP\_OK, or [**DP\_ERR\_TIMEOUT**](clib__common_8h.md#define-dp_err_timeout) when the connection could not be closed in 1 s. 
+What [**dp\_ctx\_release()**](group__utils.md#function-dp_ctx_release) returns: DP\_OK, or [**DP\_ERR\_TIMEOUT**](clib__common_8h.md#define-dp_err_timeout) when the server has not confirmed everything that was sent. 
 
 
 

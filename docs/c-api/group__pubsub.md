@@ -205,7 +205,7 @@ Does not wait for a send, flush or drain in progress on another thread: see [**d
 
 **Returns:**
 
-What [**dp\_ctx\_release()**](group__utils.md#function-dp_ctx_release) returns: DP\_OK, or [**DP\_ERR\_TIMEOUT**](clib__common_8h.md#define-dp_err_timeout) when the connection could not be closed in 1 s. 
+What [**dp\_ctx\_release()**](group__utils.md#function-dp_ctx_release) returns: DP\_OK, or [**DP\_ERR\_TIMEOUT**](clib__common_8h.md#define-dp_err_timeout) when the server has not confirmed everything that was sent. 
 
 
 
@@ -232,7 +232,7 @@ DP_NODISCARD int dp_pub_flush (
 `dp_pub_send_*` hands the frame to the client and returns; the client writes it in the background. That is what makes publishing fast, and it means "the send returned" is not "the server has it". This waits for a round trip, so when it returns DP\_OK everything published before it has arrived.
 
 
-You do NOT need this before destroy: the NATS client flushes what is buffered when the connection closes. But it does so best-effort with a **500 ms cap and no way to report failure**, so a backlog that cannot drain in half a second is dropped silently — and on a link slower than loopback that is not a large backlog. Call this when losing the tail would matter, and you get a budget you chose and an answer you can act on.
+You do NOT need this before a destroy, which waits for the same answer: see [**dp\_ctx\_release()**](group__utils.md#function-dp_ctx_release). Call it for a time limit of your own.
 
 
 It is also the only way to ask the question WITHOUT closing: a long-lived publisher that wants "everything up to here is on the
@@ -681,7 +681,7 @@ Does not wait for a receive in progress on another thread: see [**dp\_ctx\_retai
 
 **Returns:**
 
-What [**dp\_ctx\_release()**](group__utils.md#function-dp_ctx_release) returns: DP\_OK, or [**DP\_ERR\_TIMEOUT**](clib__common_8h.md#define-dp_err_timeout) when the connection could not be closed in 1 s. 
+What [**dp\_ctx\_release()**](group__utils.md#function-dp_ctx_release) returns: DP\_OK, or [**DP\_ERR\_TIMEOUT**](clib__common_8h.md#define-dp_err_timeout) when the server has not confirmed everything that was sent. 
 
 
 

@@ -201,10 +201,16 @@ int dp_ctx_release (
 
 
 
-**The last one to go does the whole teardown, on the calling thread**: it closes the connection, which flushes what is buffered for up to 500 ms, and frees the context. So do not call it while holding a lock that others need. Read [**dp\_ctx\_last\_error()**](group__utils.md#function-dp_ctx_last_error) before it, not after: the string is the context's.
+**The last one to go does the whole teardown, on the calling thread**: it waits until the server has everything that was sent, closes the connection and frees the context. So do not call it while holding a lock that others need. Read [**dp\_ctx\_last\_error()**](group__utils.md#function-dp_ctx_last_error) before it, not after: the string is the context's.
 
 
-**A server that has stopped reading can keep the connection from closing.** After 1 s this stops waiting and returns [**DP\_ERR\_TIMEOUT**](clib__common_8h.md#define-dp_err_timeout). The context is freed all the same. The connection closes in the background, once the server reads again or the link breaks; what it had not sent by then, or by the end of the process, is lost. (That wait needs a thread. In a process that cannot start one, the close runs here and has no limit.)
+**The wait lasts as long as data is moving**, however slow the link. With nothing sent since the server's last answer there is none. It ends with [**DP\_ERR\_TIMEOUT**](clib__common_8h.md#define-dp_err_timeout) once nothing has moved for 1 s, or if the connection has broken since that answer, also when it is back, and with [**DP\_ERR\_INTERRUPTED**](clib__common_8h.md#define-dp_err_interrupted) at a stop. With a stop already pending it has 1 s in all, and so it has in a Python program that Ctrl+C is ending, with no flag set: close inside the `with` or the `except`, and one press is enough. The context is freed all the same. Those two answers mean "not confirmed", not "lost": everything may have arrived, or the end of it may be gone.
+
+
+Whether data is moving is the operating system's answer: what the other end of the connection has not confirmed shrinks. A system that does not say (Linux, macOS, and Windows 10 and later do) leaves what this library still holds itself. That is less, so there the wait can end while the system is still sending. A tunnel (`ssh -L`) or a proxy is such an other end: it has confirmed what the server has yet to get, and takes more in large steps. Over a slow link of that kind the wait can end while data moves, and the end is lost. For both, [**dp\_stream\_drain()**](group__pubsub.md#function-dp_stream_drain) first, with the time it may take.
+
+
+(The wait needs a thread. In a process that cannot start one, the close runs here, asks once, and has no limit.)
 
 
 
@@ -218,7 +224,7 @@ int dp_ctx_release (
 
 **Returns:**
 
-DP\_OK, or [**DP\_ERR\_TIMEOUT**](clib__common_8h.md#define-dp_err_timeout) if this was the last hold and the connection could not be closed in 1 s. DP\_OK does not say that the server has everything: [**dp\_pub\_flush()**](group__pubsub.md#function-dp_pub_flush) and [**dp\_stream\_drain()**](group__pubsub.md#function-dp_stream_drain) do. It is also the answer while another thread's call still has a hold, for the close is then that call's. 
+DP\_OK, or as above if this was the last hold. It is also DP\_OK while another thread's call still has a hold, for the close is then that call's. 
 
 
 

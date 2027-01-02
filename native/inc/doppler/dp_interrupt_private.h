@@ -9,6 +9,10 @@
 #ifndef DP_INTERRUPT_PRIVATE_H
 #define DP_INTERRUPT_PRIVATE_H
 
+#include "doppler/dp_interrupt_guard/dp_interrupt_guard_procglobal.h"
+
+#include <stdatomic.h>
+
 #ifdef __cplusplus
 extern "C"
 {
@@ -22,8 +26,10 @@ extern "C"
                                 answer only once in an interrupt latency */
     DP_INTERRUPT_SIGNALLED, /**< a signal has ended it: run the host's own
                                  handler for that signal first */
-    DP_INTERRUPT_RAISED    /**< whether this thread already has an exception
-                                to raise when the call returns */
+    DP_INTERRUPT_RAISED,    /**< whether this thread already has an exception
+                                 to raise when the call returns */
+    DP_INTERRUPT_UNWINDING /**< whether a stop is ending the program that
+                                makes this call */
   } dp_interrupt_ask_t;
 
   /**
@@ -33,6 +39,25 @@ extern "C"
    *         this is the thread that runs the host's handlers.
    */
   typedef int (*dp_interrupt_host_fn) (dp_interrupt_ask_t ask);
+
+  /**
+   * @brief The state one process shares: the flag, the wait slice, the host.
+   *
+   * The flag is an atomic, because a signal handler or dp_interrupt() on any
+   * thread writes it while waits on other threads read it. A
+   * `volatile sig_atomic_t` keeps a handler's write from tearing, but a read
+   * in one thread and a write in another are still a data race (#1027).
+   *
+   * Its shape is here, and not in dp_interrupt.h, for doppler's own parts.
+   */
+  typedef struct
+  {
+    atomic_int flag;       /**< STOP_* while a stop is pending, else 0. */
+    unsigned   latency_ms; /**< The wait slice, in milliseconds.        */
+    /** The host's question, or NULL. Written once, at import, before any wait
+        can run; it is here so that one module installs it for all. */
+    dp_interrupt_host_fn host;
+  } dp_interrupt_shared_t;
 
   /**
    * @brief Install the host's question. Call it at import, before any wait
@@ -50,6 +75,25 @@ extern "C"
    *         wait's help; 0 if not, which is always so in a C program.
    */
   int dp_interrupt_raised (void);
+
+  /**
+   * @brief Whether the host is on its way out because of a stop.
+   *
+   * For a close. Ctrl+C in Python code sets no flag here: it is an exception,
+   * and this call is part of the cleaning up that follows.
+   *
+   * Inline, and it asks through dp_interrupt_guard_state_ptr(): the stream
+   * library is a library of its own, and libdoppler exports public names only.
+   *
+   * @return 1 if so; 0 if not, which is always so in a C program.
+   */
+  static inline int
+  dp_interrupt_unwinding (void)
+  {
+    const dp_interrupt_shared_t *state
+        = (const dp_interrupt_shared_t *)dp_interrupt_guard_state_ptr ();
+    return state->host ? state->host (DP_INTERRUPT_UNWINDING) : 0;
+  }
 
 #ifndef _WIN32
   /**

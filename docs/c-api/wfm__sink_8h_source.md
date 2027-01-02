@@ -51,7 +51,7 @@ int dp_wfm_stream_sink_send_eos(dp_wfm_stream_sink_t *sink);
 DP_NODISCARD
 int dp_wfm_stream_sink_drain(dp_wfm_stream_sink_t *sink, int timeout_ms);
 
-void dp_wfm_stream_sink_close(dp_wfm_stream_sink_t *sink);
+int dp_wfm_stream_sink_close(dp_wfm_stream_sink_t *sink);
 
 /* Clip detection, mirroring wfm_writer (peak always tracked on the integer
  * paths, where saturation can occur; the per-component fraction is opt-in). The

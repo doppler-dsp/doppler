@@ -26,6 +26,13 @@ class Relay:
 
     Its segments and window are small, so a few frames fill the socket.
 
+    Parameters
+    ----------
+    rate : float, optional
+        Bytes a second it reads from its client, as a slow link does. Its
+        segments are of the usual size then, and the client's socket holds a
+        megabyte or more. As fast as it can by default.
+
     Attributes
     ----------
     port : int
@@ -35,10 +42,12 @@ class Relay:
         client connects and the client's greeting is never answered.
     """
 
-    def __init__(self) -> None:
+    def __init__(self, rate: float | None = None) -> None:
+        self.rate = rate
         self.listener = socket.socket()
         self.listener.setsockopt(socket.SOL_SOCKET, socket.SO_RCVBUF, 4096)
-        if sys.platform != "win32":  # it sizes segments by itself
+        # Windows sizes segments by itself.
+        if rate is None and sys.platform != "win32":
             self.listener.setsockopt(
                 socket.IPPROTO_TCP, socket.TCP_MAXSEG, 512
             )
@@ -74,6 +83,8 @@ class Relay:
                 if not data:
                     break
                 broker.sendall(data)
+                if self.rate:
+                    time.sleep(len(data) / self.rate)
         broker.close()
 
     def left(self) -> bool:

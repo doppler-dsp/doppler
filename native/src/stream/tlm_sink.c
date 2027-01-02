@@ -76,11 +76,12 @@ dp_tlm_sink_lost (const dp_tlm_sink_t *sink)
   return sink->lost;
 }
 
-void
+int
 dp_tlm_sink_close (dp_tlm_sink_t *sink)
 {
   if (!sink)
-    return;
-  dp_pub_destroy (sink->pub);
+    return DP_OK;
+  const int rc = dp_pub_destroy (sink->pub);
   free (sink);
+  return rc;
 }

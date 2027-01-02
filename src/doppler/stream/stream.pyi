@@ -471,14 +471,9 @@ class Publisher:
         writes it in the background, so "the send returned" is not "the
         server has it".  This waits for a round trip.
 
-        You do **not** need it before :meth:`close`: the NATS client
-        flushes what is buffered when the connection closes.  But it does
-        so best-effort with a 500 ms cap and no way to report failure, so
-        a backlog that cannot drain in half a second is dropped silently
-        -- and on a link slower than loopback that is not a large backlog.
-        Call this when losing the tail would matter, and you get a budget
-        you chose and an answer you can act on.  It is also the only way
-        to ask the question *without* closing.
+        You do **not** need it before :meth:`close`, which waits for the
+        same answer.  Call this for a time limit of your own, or to ask
+        the question without closing.
 
         Parameters
         ----------
@@ -510,12 +505,17 @@ class Publisher:
         subsequent calls are no-ops.  After ``close()`` the object
         must not be used for sending.
 
+        Waits until the server has everything that was sent, for as long
+        as data is moving, however slow the link.  It gives up once
+        nothing has moved for 1 s, and Ctrl+C ends it.  Called while
+        Ctrl+C is ending the program, it has 1 s in all.
+
         Warns
         -----
         RuntimeWarning
-            If the server has stopped reading, so that the connection did
-            not close in 1 s. The socket is closed all the same, and what
-            was not yet sent may be lost.
+            If the server has not confirmed everything that was sent.
+            The socket is closed all the same, and the last of it may be
+            lost.
 
         Examples
         --------
@@ -730,9 +730,9 @@ class Subscriber:
         Warns
         -----
         RuntimeWarning
-            If the server has stopped reading, so that the connection did
-            not close in 1 s. The socket is closed all the same, and what
-            was not yet sent may be lost.
+            If the server has not confirmed everything that was sent.
+            The socket is closed all the same, and the last of it may be
+            lost.
 
         Examples
         --------
@@ -934,9 +934,9 @@ class Push:
         Warns
         -----
         RuntimeWarning
-            If the server has stopped reading, so that the connection did
-            not close in 1 s. The socket is closed all the same, and what
-            was not yet sent may be lost.
+            If the server has not confirmed everything that was sent.
+            The socket is closed all the same, and the last of it may be
+            lost.
 
         Examples
         --------
@@ -1116,9 +1116,9 @@ class Pull:
         Warns
         -----
         RuntimeWarning
-            If the server has stopped reading, so that the connection did
-            not close in 1 s. The socket is closed all the same, and what
-            was not yet sent may be lost.
+            If the server has not confirmed everything that was sent.
+            The socket is closed all the same, and the last of it may be
+            lost.
 
         Examples
         --------
@@ -1339,9 +1339,9 @@ class Requester:
         Warns
         -----
         RuntimeWarning
-            If the server has stopped reading, so that the connection did
-            not close in 1 s. The socket is closed all the same, and what
-            was not yet sent may be lost.
+            If the server has not confirmed everything that was sent.
+            The socket is closed all the same, and the last of it may be
+            lost.
 
         Examples
         --------
@@ -1551,9 +1551,9 @@ class Replier:
         Warns
         -----
         RuntimeWarning
-            If the server has stopped reading, so that the connection did
-            not close in 1 s. The socket is closed all the same, and what
-            was not yet sent may be lost.
+            If the server has not confirmed everything that was sent.
+            The socket is closed all the same, and the last of it may be
+            lost.
 
         Examples
         --------

@@ -271,16 +271,15 @@ dp_wfm_stream_sink_drain (dp_wfm_stream_sink_t *sink, int timeout_ms)
   return dp_stream_drain (sink->pub, timeout_ms);
 }
 
-void
+int
 dp_wfm_stream_sink_close (dp_wfm_stream_sink_t *sink)
 {
-  if (sink)
-    {
-      if (sink->pub)
-        dp_pub_destroy (sink->pub);
-      free (sink->scratch);
-      free (sink);
-    }
+  if (!sink)
+    return DP_OK;
+  const int rc = dp_pub_destroy (sink->pub);
+  free (sink->scratch);
+  free (sink);
+  return rc;
 }
 
 void

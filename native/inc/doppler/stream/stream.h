@@ -530,13 +530,8 @@ extern "C"
    * for a round trip, so when it returns DP_OK everything published
    * before it has arrived.
    *
-   * You do NOT need this before destroy: the NATS client flushes what is
-   * buffered when the connection closes. But it does so best-effort with
-   * a **500 ms cap and no way to report failure**, so a backlog that
-   * cannot drain in half a second is dropped silently — and on a link
-   * slower than loopback that is not a large backlog. Call this when
-   * losing the tail would matter, and you get a budget you chose and an
-   * answer you can act on.
+   * You do NOT need this before a destroy, which waits for the same answer:
+   * see dp_ctx_release(). Call it for a time limit of your own.
    *
    * It is also the only way to ask the question WITHOUT closing: a
    * long-lived publisher that wants "everything up to here is on the
@@ -648,7 +643,7 @@ extern "C"
    *
    * @param ctx Publisher context (may be NULL).
    * @return What dp_ctx_release() returns: DP_OK, or @ref DP_ERR_TIMEOUT when
-   *         the connection could not be closed in 1 s.
+   *         the server has not confirmed everything that was sent.
    */
   int dp_pub_destroy (dp_pub_t *ctx);
 
@@ -705,7 +700,7 @@ extern "C"
    *
    * @param ctx Subscriber context (may be NULL).
    * @return What dp_ctx_release() returns: DP_OK, or @ref DP_ERR_TIMEOUT when
-   *         the connection could not be closed in 1 s.
+   *         the server has not confirmed everything that was sent.
    */
   int dp_sub_destroy (dp_sub_t *ctx);
 
@@ -815,7 +810,7 @@ extern "C"
    *
    * @param ctx Push context (may be NULL).
    * @return What dp_ctx_release() returns: DP_OK, or @ref DP_ERR_TIMEOUT when
-   *         the connection could not be closed in 1 s.
+   *         the server has not confirmed everything that was sent.
    */
   int dp_push_destroy (dp_push_t *ctx);
 
@@ -827,7 +822,7 @@ extern "C"
    *
    * @param ctx Pull context (may be NULL).
    * @return What dp_ctx_release() returns: DP_OK, or @ref DP_ERR_TIMEOUT when
-   *         the connection could not be closed in 1 s.
+   *         the server has not confirmed everything that was sent.
    */
   int dp_pull_destroy (dp_pull_t *ctx);
 
@@ -1041,7 +1036,7 @@ extern "C"
    *
    * @param ctx Requester context (may be NULL).
    * @return What dp_ctx_release() returns: DP_OK, or @ref DP_ERR_TIMEOUT when
-   *         the connection could not be closed in 1 s.
+   *         the server has not confirmed everything that was sent.
    */
   int dp_req_destroy (dp_req_t *ctx);
 
@@ -1053,7 +1048,7 @@ extern "C"
    *
    * @param ctx Replier context (may be NULL).
    * @return What dp_ctx_release() returns: DP_OK, or @ref DP_ERR_TIMEOUT when
-   *         the connection could not be closed in 1 s.
+   *         the server has not confirmed everything that was sent.
    */
   int dp_rep_destroy (dp_rep_t *ctx);
 
@@ -1398,25 +1393,39 @@ extern "C"
    * @brief Drop a hold taken with dp_ctx_retain().
    *
    * **The last one to go does the whole teardown, on the calling thread**:
-   * it closes the connection, which flushes what is buffered for up to
-   * 500 ms, and frees the context. So do not call it while holding a lock
+   * it waits until the server has everything that was sent, closes the
+   * connection and frees the context. So do not call it while holding a lock
    * that others need. Read dp_ctx_last_error() before it, not after: the
    * string is the context's.
    *
-   * **A server that has stopped reading can keep the connection from
-   * closing.** After 1 s this stops waiting and returns @ref DP_ERR_TIMEOUT.
-   * The context is freed all the same. The connection closes in the
-   * background, once the server reads again or the link breaks; what it had
-   * not sent by then, or by the end of the process, is lost. (That wait
-   * needs a thread. In a process that cannot start one, the close runs here
-   * and has no limit.)
+   * **The wait lasts as long as data is moving**, however slow the link. With
+   * nothing sent since the server's last answer there is none. It ends with
+   * @ref DP_ERR_TIMEOUT once nothing has moved for 1 s, or if the connection
+   * has broken since that answer, also when it is back, and with @ref
+   * DP_ERR_INTERRUPTED at a stop. With a stop already pending it has 1 s in
+   * all, and so it has in a Python program that Ctrl+C is ending, with no flag
+   * set: close inside the `with` or the `except`, and one press is enough. The
+   * context is freed all the same. Those two
+   * answers mean "not confirmed", not "lost": everything may have arrived, or
+   * the end of it may be gone.
+   *
+   * Whether data is moving is the operating system's answer: what the other
+   * end of the connection has not confirmed shrinks. A system that does not
+   * say (Linux, macOS, and Windows 10 and later do) leaves what this library
+   * still holds itself. That is less, so there the wait can end while the
+   * system is still sending. A tunnel (`ssh -L`) or a proxy is such an other
+   * end: it has confirmed what the server has yet to get, and takes more in
+   * large steps. Over a slow link of that kind the wait can end while data
+   * moves, and the end is lost. For both, dp_stream_drain() first, with the
+   * time it may take.
+   *
+   * (The wait needs a thread. In a process that cannot start one, the close
+   * runs here, asks once, and has no limit.)
    *
    * @param ctx  A context the caller holds; NULL is a no-op.
-   * @return DP_OK, or @ref DP_ERR_TIMEOUT if this was the last hold and the
-   *         connection could not be closed in 1 s. DP_OK does not say that
-   *         the server has everything: dp_pub_flush() and dp_stream_drain()
-   *         do. It is also the answer while another thread's call still has
-   *         a hold, for the close is then that call's.
+   * @return DP_OK, or as above if this was the last hold. It is also DP_OK while
+   *         another thread's call still has a hold, for the close is then
+   *         that call's.
    */
   int dp_ctx_release (dp_pub_t *ctx);
 

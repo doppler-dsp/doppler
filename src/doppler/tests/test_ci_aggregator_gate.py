@@ -175,6 +175,18 @@ def test_the_tested_tree_skip_is_held_to_its_list(tmp_path: Path) -> None:
     assert "lists `lint`, which is not gated on `tested`" in r.stdout
 
 
+def test_lint_skips_on_a_push_only() -> None:
+    """The jobs ask the event too, not only what `changes` answered."""
+    import yaml
+
+    f = REPO / ".github" / "workflows" / "ci.yml"
+    jobs = yaml.safe_load(f.read_text(encoding="utf-8"))["jobs"]
+    gated = [j for j in jobs.values() if "outputs.tested" in str(j.get("if"))]
+    assert len(gated) == 2
+    for job in gated:
+        assert job["if"].startswith("github.event_name != 'push' || "), job
+
+
 def test_windows_does_not_run_again_on_main() -> None:
     """A merge is not tested twice: windows.yml has no push trigger."""
     import yaml

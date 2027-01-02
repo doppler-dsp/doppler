@@ -283,10 +283,11 @@ ______________________________________________________________________
 
 ## Pull requests
 
-`ci.yml` runs on `pull_request` and on `push` to `main` / `develop`, and it
-does the same work on both: **every job, and `python` on every version
-3.9–3.14**. The PR run is the one that gates the merge (`CI passed`, the
-one required check), so it is the full matrix.
+`ci.yml` runs on `pull_request` and on `push` to `main` / `develop`. A PR that
+changes code gets the full matrix: **every job, and `python` on every version
+3.9–3.14**. That is the run that gates the merge (`CI passed`, the one
+required check). The push after it skips whatever the PR already passed on the
+same files.
 
 There is **no merge queue**. It was retired on 2026-10-01. While it ran, a
 PR got only the fast gates and the queue ran the heavy jobs on main plus

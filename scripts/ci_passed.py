@@ -12,8 +12,10 @@ exceptions, and all need the ``changes`` job itself to have succeeded:
   may be SKIPPED when ``changes`` said ``code=false`` (``make ci-docs``; it
   is also false whenever ``src`` is). Only an explicit ``"false"`` counts.
 - **nothing new at all.** A job in ``TREE_TESTED`` -- lint and manifest
-  drift -- may be SKIPPED when ``changes`` said ``tested=true``: a push whose
+  drift -- may be SKIPPED when ``changes`` said ``tested=true`` on a push: its
   exact tree passed as its PR. Not on a bump: they check the files it changes.
+  Not on any other event, whatever ``changes`` says: a PR that breaks
+  ``changes`` must not skip the lint that would catch it.
 
 Those are the ONLY ways a skip is green:
 
@@ -28,10 +30,9 @@ Those are the ONLY ways a skip is green:
   exits 0 outright on ``src=false``; this one does not.
 
 Inputs are environment variables, so a test drives it with any results:
-``NEEDS`` is ``toJSON(needs)``; ``SKIPPABLE``, ``CODE_ONLY`` and
-``TREE_TESTED`` are space-separated job ids.
-Standard library only: it runs on the bare runner.
-"""
+``NEEDS`` is ``toJSON(needs)``; ``EVENT`` is ``github.event_name``;
+``SKIPPABLE``, ``CODE_ONLY`` and ``TREE_TESTED`` are space-separated job ids.
+Standard library only: it runs on the bare runner."""
 
 from __future__ import annotations
 
@@ -45,6 +46,7 @@ def verdict(
     skippable: set[str],
     code_only: frozenset[str] = frozenset(),
     tree_tested: frozenset[str] = frozenset(),
+    event: str = "",
 ) -> tuple[bool, list[str]]:
     """``(green, report lines)`` for one set of ``needs`` results."""
     changes = needs.get("changes", {})
@@ -53,7 +55,7 @@ def verdict(
     src = outputs.get("src", "")
     fast = ran and src == "false"
     docs_only = ran and outputs.get("code", "") == "false"
-    tested = ran and outputs.get("tested", "") == "true"
+    tested = ran and event == "push" and outputs.get("tested", "") == "true"
     lines: list[str] = []
     green = True
     for job, info in sorted(needs.items()):
@@ -107,7 +109,13 @@ def main() -> int:
     skippable = set(os.environ.get("SKIPPABLE", "").split())
     code_only = frozenset(os.environ.get("CODE_ONLY", "").split())
     tree_tested = frozenset(os.environ.get("TREE_TESTED", "").split())
-    green, lines = verdict(needs, skippable, code_only, tree_tested)
+    green, lines = verdict(
+        needs,
+        skippable,
+        code_only,
+        tree_tested,
+        os.environ.get("EVENT", ""),
+    )
     print("\n".join(lines))
     return 0 if green else 1
 

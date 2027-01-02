@@ -877,7 +877,8 @@ int dp_wfm_segment_snr_and_level(const dp_wfm_segment_t *g);
  *
  * @param snr_mode 0 auto, 1 fs, 2 ebno, 3 esno.
  * @param type     A DP_WFM_SYNTH_* waveform type (selects the auto
- *   convention).
+ *   convention, and the bits per symbol of ebno: 2 for QPSK, else 1. For a
+ *   `bits` source that carries QPSK, pass DP_WFM_SYNTH_QPSK with ebno).
  * @param sps      Samples per symbol/chip (≥1; <1 treated as 1).
  * @param sf       Spreading factor — chips per data symbol (burst dsss; ≥1,
  *                 <1 treated as 1).
@@ -901,7 +902,8 @@ double dp_wfm_snr_over_fs(int snr_mode, int type, int sps, size_t sf,
  * `dp_wfm_snr_over_fs`; the burst span is `sf = n_data_code`, a continuous stream
  * uses `fs/symbol_rate`) and returns `snr_mode=fs`. A framed `bpsk`/`qpsk`/`pn`
  * is referred the same way, because its synth is created as BITS
- * (dp_wfm_source_synth_type()). Every other source passes through unchanged.
+ * (dp_wfm_source_synth_type()), and so is a `bits` source that carries QPSK at
+ * an Eb/N0. Every other source passes through unchanged.
  *
  * @param src      The source (supplies type/sps/snr_mode/n_data_code/
  *                 symbol_rate).

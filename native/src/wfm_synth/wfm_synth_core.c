@@ -46,10 +46,11 @@ dp_wfm_synth_create (int type, double fs, double freq, double snr,
   obj->chirp_n    = 0;
   obj->chirp_span = 0;
   /* Bit-pattern state attached later via dp_wfm_synth_set_bits(). */
-  obj->bits    = NULL;
-  obj->n_bits  = 0;
-  obj->bit_idx = 0;
-  obj->bit_mod = 1; /* default bpsk */
+  obj->bits      = NULL;
+  obj->n_bits    = 0;
+  obj->bit_idx   = 0;
+  obj->bit_mod   = 1; /* default bpsk */
+  obj->noise_bps = (snr_mode == 2) ? dp_wfm_synth_bps (type) : 0;
   /* Complex-symbol stream attached later via dp_wfm_synth_set_symbols(). */
   obj->symbols      = NULL;
   obj->n_symbols    = 0;
@@ -275,6 +276,17 @@ dp_wfm_synth_set_bits (dp_wfm_synth_state_t *state, const uint8_t *bits,
   state->bits    = copy;
   state->n_bits  = n;
   state->bit_idx = 0;
+  /* create() placed the noise for its type's bits per symbol, all it could
+     know. A symbol's energy is fixed, so at one Eb/N0 the noise power falls
+     as the bits it carries grow. The 0/1 line (0) carries one. */
+  const int bps = modulation > 0 ? modulation : 1;
+  if (state->noise_bps && state->awgn && state->noise_bps != bps)
+    {
+      const float ratio = (float)state->noise_bps / (float)bps;
+      (void)dp_awgn_set_amplitude (
+          state->awgn, dp_awgn_get_amplitude (state->awgn) * sqrtf (ratio));
+      state->noise_bps = bps;
+    }
   state->bit_mod = modulation;
   /* A new pattern is a new source: whatever refill fed the old one no
      longer describes these bits. */
@@ -718,6 +730,7 @@ dp_wfm_synth_state_bytes (const dp_wfm_synth_state_t *s)
              + sizeof (uint32_t)                         /* sym_pos      */
              + 2 * sizeof (float)                        /* cur_re/im    */
              + sizeof (uint64_t)                         /* bit_idx      */
+             + sizeof (uint32_t)                         /* modulation   */
              + sizeof (uint64_t)                         /* sym_read_idx */
              + sizeof (double)                           /* chirp_ph     */
              + sizeof (uint64_t)                         /* chirp_n      */
@@ -782,6 +795,9 @@ dp_wfm_synth_get_state (const dp_wfm_synth_state_t *s, void *blob)
             s->wtype == DP_WFM_SYNTH_FRAMES ? (uint64_t)s->n_symbols : 0u);
   /* the overlap: config that sizes the blob, so a key of its own */
   dp_w_u64 (&_w, (uint64_t)s->n_overlap);
+  /* a bits synth's modulation: the noise level in the blob was placed for
+     it, so a key of its own (#4326); 0 for the other types */
+  dp_w_u32 (&_w, s->wtype == DP_WFM_SYNTH_BITS ? (uint32_t)s->bit_mod : 0u);
   /* the tail in the frame in play: running state, n_overlap samples */
   if (s->n_overlap)
     dp_w_f32 (&_w, (const float *)s->carry, 2 * s->n_overlap);
@@ -892,6 +908,7 @@ dp_wfm_synth_set_state (dp_wfm_synth_state_t *s, const void *blob)
   const uint64_t blob_n_bits = dp_r_u64 (&_r);
   const uint64_t blob_n_out  = dp_r_u64 (&_r);
   const uint64_t blob_n_ov   = dp_r_u64 (&_r);
+  const uint32_t blob_mod    = dp_r_u32 (&_r);
   /* the tail in the frame in play, read ahead and committed with the frame */
   const void *blob_carry
       = s->n_overlap
@@ -911,6 +928,7 @@ dp_wfm_synth_set_state (dp_wfm_synth_state_t *s, const void *blob)
       || (fr && data_ended && sym_read_idx < s->n_symbols)
       || blob_n_bits != (fr ? (uint64_t)s->n_bits : 0u)
       || blob_n_out != (fr ? (uint64_t)s->n_symbols : 0u)
+      || blob_mod != (wtype == DP_WFM_SYNTH_BITS ? (uint32_t)s->bit_mod : 0u)
       || blob_n_ov != (uint64_t)s->n_overlap || (s->n_overlap && !blob_carry)
       || (!fr && (frames_done != 0 || refused != 0)) || refused > 1
       || (refused && !data_ended)

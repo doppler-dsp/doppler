@@ -2371,7 +2371,7 @@ For `type=dsss` the symbol is the outer _data_ symbol. For a BURST that spans `s
 
 
 * `snr_mode` 0 auto, 1 fs, 2 ebno, 3 esno. 
-* `type` A DP\_WFM\_SYNTH\_\* waveform type (selects the auto convention). 
+* `type` A DP\_WFM\_SYNTH\_\* waveform type (selects the auto convention, and the bits per symbol of ebno: 2 for QPSK, else 1. For a `bits` source that carries QPSK, pass DP\_WFM\_SYNTH\_QPSK with ebno). 
 * `sps` Samples per symbol/chip (≥1; &lt;1 treated as 1). 
 * `sf` Spreading factor — chips per data symbol (burst dsss; ≥1, &lt;1 treated as 1). 
 * `sym_span` Continuous-dsss symbol span in samples (`fs/symbol_rate`); 0 = burst/non-dsss, derive from `sf·sps`. 
@@ -2873,7 +2873,7 @@ double dp_wfm_source_create_snr (
 
 
 
-`dp_wfm_synth_create()` runs before a dsss source's codes are attached, so it cannot know the spreading factor its own esno would need. This helper — the one create-time entry point shared by the composer (`dp_wfm_compose_build_synth`) and the standalone-Synth bridge (`dp_wfm_source_to_synth`), so every face agrees to the bit — converts a dsss source's SNR to the over-fs reference (via `dp_wfm_snr_over_fs`; the burst span is `sf = n_data_code`, a continuous stream uses `fs/symbol_rate`) and returns `snr_mode=fs`. A framed `bpsk`/`qpsk`/`pn` is referred the same way, because its synth is created as BITS ([**dp\_wfm\_source\_synth\_type()**](wfm__compose_8h.md#function-dp_wfm_source_synth_type)). Every other source passes through unchanged.
+`dp_wfm_synth_create()` runs before a dsss source's codes are attached, so it cannot know the spreading factor its own esno would need. This helper — the one create-time entry point shared by the composer (`dp_wfm_compose_build_synth`) and the standalone-Synth bridge (`dp_wfm_source_to_synth`), so every face agrees to the bit — converts a dsss source's SNR to the over-fs reference (via `dp_wfm_snr_over_fs`; the burst span is `sf = n_data_code`, a continuous stream uses `fs/symbol_rate`) and returns `snr_mode=fs`. A framed `bpsk`/`qpsk`/`pn` is referred the same way, because its synth is created as BITS ([**dp\_wfm\_source\_synth\_type()**](wfm__compose_8h.md#function-dp_wfm_source_synth_type)), and so is a `bits` source that carries QPSK at an Eb/N0. Every other source passes through unchanged.
 
 
 

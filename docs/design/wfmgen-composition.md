@@ -79,6 +79,11 @@ SNR_fs = EsNo − 10·log10(sps)                  # snr_mode = esno
 SNR_fs = EbNo + 10·log10(bps) − 10·log10(sps)  # snr_mode = ebno
 ```
 
+`bps` is 2 for `qpsk` and 1 for the other types. For `bits` it is the
+modulation's. A source refers its SNR to `fs` with it before its synth is
+built, and the shared floor and the `Plan` do the same; a raw synth scales its
+noise when the pattern arrives with a modulation.
+
 ### One shared noise floor
 
 A segment models one receiver, so it has **one** thermal noise floor across the

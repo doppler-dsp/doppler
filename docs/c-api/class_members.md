@@ -899,6 +899,7 @@
 * **n\_code** ([**dp\_wfm\_synth\_state\_t**](structdp__wfm__synth__state__t.md))
 * **n\_overlap** ([**dp\_wfm\_synth\_state\_t**](structdp__wfm__synth__state__t.md))
 * **next\_edge** ([**dp\_wfm\_synth\_state\_t**](structdp__wfm__synth__state__t.md))
+* **noise\_bps** ([**dp\_wfm\_synth\_state\_t**](structdp__wfm__synth__state__t.md))
 * **nsps** ([**dp\_wfm\_synth\_state\_t**](structdp__wfm__synth__state__t.md))
 * **n\_bpsc** ([**dp\_wlan\_rate\_t**](structdp__wlan__rate__t.md), [**dp\_wlan\_state\_t**](structdp__wlan__state__t.md))
 * **n\_cbps** ([**dp\_wlan\_state\_t**](structdp__wlan__state__t.md))

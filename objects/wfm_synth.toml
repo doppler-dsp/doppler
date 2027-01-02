@@ -170,6 +170,7 @@ obj->symbols = NULL;
 obj->n_symbols = 0;
 obj->sym_read_idx = 0;
 obj->bit_mod = 1; /* default bpsk; overridden by set_bits */
+obj->noise_bps = (snr_mode == 2) ? dp_wfm_synth_bps(type) : 0;
 
 /* PN chip/data source for pn/bpsk/qpsk; poly 0 → MLS poly for the length */
 if (type >= DP_WFM_SYNTH_PN && type <= DP_WFM_SYNTH_QPSK) {
@@ -352,6 +353,11 @@ opaque = true
 
 [[wfm_synth.state]]
 name = "bit_mod"
+type = "int"
+opaque = true
+
+[[wfm_synth.state]]
+name = "noise_bps"
 type = "int"
 opaque = true
 

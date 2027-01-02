@@ -26,6 +26,8 @@
 
 #include "doppler/wfm_synth/wfm_synth_core.h"
 
+#include "wfm_draw.h"
+
 #include <math.h>
 #include <stdlib.h>
 
@@ -79,13 +81,22 @@ dsss_sym_span (const dp_wfm_source_t *s, double fs)
              : 0.0;
 }
 
+int
+dp__wfm_source_snr_type (const dp_wfm_source_t *src)
+{
+  return (src->type == DP_WFM_SYNTH_BITS && src->snr_mode == 2
+          && src->modulation == DP_WFM_BITMOD_QPSK)
+             ? DP_WFM_SYNTH_QPSK
+             : src->type;
+}
+
 /* Convenience wrapper over the source's own fields (the resolve-time caller).
  */
 static double
 snr_over_fs (const dp_wfm_source_t *s, double fs)
 {
-  return dp_wfm_snr_over_fs (s->snr_mode, s->type, s->sps, s->data_code.len,
-                             dsss_sym_span (s, fs), s->snr);
+  return dp_wfm_snr_over_fs (s->snr_mode, dp__wfm_source_snr_type (s), s->sps,
+                             s->data_code.len, dsss_sym_span (s, fs), s->snr);
 }
 
 double
@@ -99,14 +110,18 @@ dp_wfm_source_create_snr (const dp_wfm_source_t *src, double fs, double snr,
    * whose auto mode is fs and whose bits/symbol is 1, so handing it the
    * source's own figure would move the noise off the reference its TYPE
    * names -- the one dp_wfm_snr_over_fs resolves for the segment floor.
+   * And so must a bits source carrying QPSK at an Eb/N0, whose bits/symbol
+   * create() cannot know either: the Plan draws noise from a synth that is
+   * never given the pattern (#4326).
    * Clean sources pass through so the no-AWGN shortcut still applies. */
   if ((src->type == DP_WFM_SYNTH_DSSS || src->type == DP_WFM_SYNTH_FRAMES
-       || dp_wfm_source_synth_type (src) != src->type)
+       || dp_wfm_source_synth_type (src) != src->type
+       || dp__wfm_source_snr_type (src) != src->type)
       && snr < DP_WFM_SYNTH_SNR_CLEAN)
     {
-      snr = dp_wfm_snr_over_fs (src->snr_mode, src->type, src->sps,
-                                src->data_code.len, dsss_sym_span (src, fs),
-                                snr);
+      snr = dp_wfm_snr_over_fs (src->snr_mode, dp__wfm_source_snr_type (src),
+                                src->sps, src->data_code.len,
+                                dsss_sym_span (src, fs), snr);
       *snr_mode = 1; /* fs */
     }
   return snr;
